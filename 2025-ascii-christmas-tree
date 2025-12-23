@@ -174,6 +174,69 @@ usage() {
 	EOF
 }
 
+# add a new snowflake at a random x position
+# $1 => snowflakes array
+snowflakes-add() {
+	local -n flakes=$1
+	flakes+=("$((RANDOM % COLUMNS)) \
+		0 \
+		${SNOWFLAKE_COLORS[RANDOM % ${#SNOWFLAKE_COLORS[@]}]} \
+		${SNOWFLAKES[RANDOM % ${#SNOWFLAKES[@]}]}"
+	)
+}
+
+# moves all snowflakes down
+# $1 => snowflakes array
+# TODO: add wind!
+snowflakes-simulate() {
+	local -n flakes=$1
+	for ((i = 0; i < "${#flakes[@]}"; i++)); do
+		local snowflake=${flakes[i]}
+		read -r x y col c <<< "$snowflake"
+		((y++))
+		if ((y > LINES)); then
+			unset flakes[i]
+			continue
+		fi
+		flakes[i]="$x $y $col $c"
+	done
+	snowflakes=("${flakes[@]}")
+}
+
+# draw all snowflakes to screen
+# $1 => snowflakes array
+snowflakes-draw() {
+	local -n flakes=$1
+	for ((i = 0; i < "${#flakes[@]}"; i++)); do
+		local snowflake=${flakes[i]}
+		read -r x y col c <<< "$snowflake"
+		tput cup "$y" "$x"
+		echo -n "$col$c$COLOR_RST"
+	done
+}
+
+# generates and moves snowflakes until the end of the screen is reached
+# $1 => snowflakes array
+snowflakes-precalculate() {
+	for ((i = 0; i < $LINES; i++)); do
+		snowflakes-simulate $1
+		snowflakes-add $1
+	done
+}
+
+# Overrides old snowflake positions with spaces 
+# $1 => snowflakes array
+snowflakes-clear() {
+	local -n flakes=$1
+	for ((i = 0; i < "${#flakes[@]}"; i++)); do
+		local snowflake=${flakes[i]}
+		read -r x y col c <<< "$snowflake"
+		tput cup "$y" "$x"
+		echo -n ' '
+	done
+}
+
+
 main() {
 	local OPTIND OPTARG opt i
 	while getopts 'c:hs:' opt; do
@@ -207,16 +270,12 @@ main() {
 	local t x y c i col
 	local snowflake
 	local frames=0
-	while true; do
-		# start-timer
 
-		# clear snowflakes
-		for ((i = 0; i < "${#snowflakes[@]}"; i++)); do
-			snowflake=${snowflakes[i]}
-			read -r x y col c <<< "$snowflake"
-			tput cup "$y" "$x"
-			echo -n ' '
-		done
+	# fill the screen with snowflakes
+	snowflakes-precalculate snowflakes
+
+	while true; do
+		snowflakes-clear snowflakes
 
 		# stylize and colorize tree
 		t=$COLOR_TREE$TREE
@@ -254,29 +313,9 @@ main() {
 		done <<< "$MOON"
 
 		# simulate the snowfall
-		for ((i = 0; i < "${#snowflakes[@]}"; i++)); do
-			snowflake=${snowflakes[i]}
-			read -r x y col c <<< "$snowflake"
-			((y++))
-			# failed wind attempt
-			# ((SRANDOM % 10 > 7 ? x++ : x))
-			tput cup "$y" "$x"
-			echo -n "$col$c$COLOR_RST"
-			if ((y > LINES)); then
-				unset snowflakes[i]
-				continue
-			fi
-			snowflakes[i]="$x $y $col $c"
-		done
-		snowflakes=("${snowflakes[@]}")
-
-		# add a snowflake
-		snowflakes+=(
-			"$((RANDOM % COLUMNS)) \
-			0 \
-			${SNOWFLAKE_COLORS[RANDOM % ${#SNOWFLAKE_COLORS[@]}]} \
-			${SNOWFLAKES[RANDOM % ${#SNOWFLAKES[@]}]}"
-		)
+		snowflakes-simulate snowflakes
+		snowflakes-draw snowflakes
+		snowflakes-add snowflakes
 
 		# increment the lights and pause for the animation to play
 		((frames++))
